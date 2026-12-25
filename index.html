@@ -872,7 +872,7 @@
     <div class="gate-pill">SELLERPROFIT OS PRO • BUYER ACCESS</div>
     <h2 id="gateTitle">Enter Your Access Code</h2>
     <p>Unlock your private Profit, RTO, CSV Audit &amp; GST Suite. You only need to enter this once on your device.</p>
-    <input type="text" id="gateCodeInput" class="gate-input" placeholder="e.g. SP-PRO-299" autocomplete="off" />
+    <input type="text" id="gateCodeInput" class="gate-input" placeholder="ENTER ACCESS CODE" autocomplete="off" />
     <div class="gate-error" id="gateError"></div>
     <button type="button" class="btn btn-primary btn-full" id="gateUnlockBtn">Unlock SellerProfit OS</button>
     <div class="gate-foot">
@@ -2877,7 +2877,7 @@ ORD-1040,"Stainless Steel Tiffin (3-Tier)",Cancelled,799,0`;
       if (localStorage.getItem(ACCESS_STORAGE_KEY) === "1") return;
     } catch {}
 
-    // Support 1-tap private unlock URL: ?key=SP-PRO-299
+    // Support 1-tap private unlock URL query param (?key=...)
     const params = new URLSearchParams(window.location.search);
     const urlKey = params.get("key") || params.get("access") || "";
     if (urlKey && VALID_ACCESS_HASHES.has(hashAccessCode(urlKey))) {
