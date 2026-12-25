@@ -1272,7 +1272,7 @@
       </p>
 
       <div class="dropzone" id="csvDropzone">
-        <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none;" />
+        <input type="file" id="csvFileInput" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" style="display:none;" />
         <h3>Drop your Marketplace Order / Settlement CSV here (or click to browse)</h3>
         <p>Works with Meesho, Amazon India, Flipkart &amp; Shopify CSV exports • Processed locally in milliseconds</p>
         <div style="margin-top:14px; display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
@@ -1666,6 +1666,7 @@
       skuName: $("skuName").value.trim() || "Untitled SKU",
       channel: currentChannel,
       channelLabel: PRESETS[currentChannel].label,
+      category: $("categoryPreset").value,
       sellingPrice: Math.max(1, num("sellingPrice")),
       cogs: num("cogs"),
       gstRate: parseFloat($("gstRate").value) || 0,
@@ -1834,8 +1835,23 @@
   }
 
   // ===================== CSV PARSER & AUDITOR ENGINE =====================
+  function detectDelimiter(text) {
+    const firstLine = String(text || "").split(/\r?\n/)[0] || "";
+    const counts = { ",": 0, ";": 0, "\t": 0 };
+    let inQ = false;
+    for (let i = 0; i < firstLine.length; i++) {
+      const ch = firstLine[i];
+      if (ch === '"') inQ = !inQ;
+      else if (!inQ && counts[ch] !== undefined) counts[ch]++;
+    }
+    if (counts["\t"] > counts[","] && counts["\t"] >= counts[";"]) return "\t";
+    if (counts[";"] > counts[","]) return ";";
+    return ",";
+  }
+
   function parseCsvText(text) {
     text = String(text || "").replace(/^\uFEFF/, "");
+    const delim = detectDelimiter(text);
     const rows = [];
     let row = [];
     let field = "";
@@ -1856,7 +1872,7 @@
       } else {
         if (ch === '"') {
           inQuotes = true;
-        } else if (ch === ",") {
+        } else if (ch === delim) {
           row.push(field.trim());
           field = "";
         } else if (ch === "\r" && next === "\n") {
@@ -2347,10 +2363,10 @@ ORD-1040,"Stainless Steel Tiffin (3-Tier)",Cancelled,799,0`;
     ["mapOrderId", "mapSku", "mapStatus", "mapPayout", "mapPrice", "mapQty"].forEach(id => { $(id).innerHTML = opts; });
 
     $("mapOrderId").value = autoDetectColumn(csvHeaders, ["order id", "order_id", "sub order", "order no", "order number", "amazon-order-id", "order item id"]);
-    $("mapSku").value = autoDetectColumn(csvHeaders, ["sku", "product", "item", "title", "catalog"]);
+    $("mapSku").value = autoDetectColumn(csvHeaders, ["sku", "product", "title", "catalog", "item name", "item title"]);
     $("mapStatus").value = autoDetectColumn(csvHeaders, ["order status", "sub order status", "order_state", "fulfillment status", "status", "transaction type", "reason"]);
     $("mapPayout").value = autoDetectColumn(csvHeaders, ["settlement", "payout", "net amount", "bank", "transfer"]);
-    $("mapPrice").value = autoDetectColumn(csvHeaders, ["selling price", "sale", "price", "order value", "total"]);
+    $("mapPrice").value = autoDetectColumn(csvHeaders, ["selling price", "sale amount", "item price", "order value", "mrp", "price"]);
     $("mapQty").value = autoDetectColumn(csvHeaders, ["quantity", "qty", "units"]);
 
     runCsvAuditRender();
@@ -2487,8 +2503,11 @@ ORD-1040,"Stainless Steel Tiffin (3-Tier)",Cancelled,799,0`;
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;
+    a.style.display = "none";
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   // ===================== TAB 4: SAVED SKU CATALOG =====================
@@ -2563,6 +2582,9 @@ ORD-1040,"Stainless Steel Tiffin (3-Tier)",Cancelled,799,0`;
     if (!item) return;
     const safeChannel = PRESETS[item.channel] ? item.channel : "meesho";
     applyPreset(safeChannel, false);
+    if (item.category && $("categoryPreset").querySelector(`option[value="${item.category}"]`)) {
+      $("categoryPreset").value = item.category;
+    }
     $("skuName").value = item.skuName;
     $("sellingPrice").value = item.sellingPrice;
     $("cogs").value = item.cogs;
@@ -2816,10 +2838,18 @@ ORD-1040,"Stainless Steel Tiffin (3-Tier)",Cancelled,799,0`;
     }
   });
 
+  $("targetMode").addEventListener("change", () => {
+    const mode = $("targetMode").value;
+    const cur = num("targetValue");
+    if (mode === "margin" && cur >= 70) $("targetValue").value = 20;
+    else if (mode === "rupees" && cur <= 40) $("targetValue").value = 100;
+    updateAll();
+  });
+
   [
     "sellingPrice","cogs","gstRate","packaging","commissionPct","fixedFee",
     "fwdShipping","rtoFee","rvpFee","monthlyOrders","claimItc",
-    "rtoPct","rvpPct","adSpend","damagePct","targetMode","targetValue"
+    "rtoPct","rvpPct","adSpend","damagePct","targetValue"
   ].forEach(id => {
     $(id).addEventListener("input", updateAll);
     $(id).addEventListener("change", updateAll);
@@ -2859,11 +2889,14 @@ ORD-1040,"Stainless Steel Tiffin (3-Tier)",Cancelled,799,0`;
     }
 
     gate.classList.add("active");
+    document.body.style.overflow = "hidden";
+    setTimeout(() => { try { $("gateCodeInput").focus(); } catch {} }, 80);
     const tryUnlock = () => {
       const entered = $("gateCodeInput").value;
       if (VALID_ACCESS_HASHES.has(hashAccessCode(entered))) {
         try { localStorage.setItem(ACCESS_STORAGE_KEY, "1"); } catch {}
         gate.classList.remove("active");
+        document.body.style.overflow = "";
         showToast("Unlocked! Welcome to SellerProfit OS Pro");
       } else {
         $("gateError").textContent = "Invalid access code. Check your SuperProfile Access Guide PDF.";
