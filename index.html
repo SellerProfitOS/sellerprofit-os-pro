@@ -88,7 +88,10 @@
       border-radius: 11px;
       overflow-x: auto;
       max-width: 100%;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
     }
+    .nav-tabs::-webkit-scrollbar { display: none; }
 
     .nav-tab {
       border: none;
@@ -556,6 +559,7 @@
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
       margin-top: 14px;
+      align-items: end;
     }
 
     .inline-cogs {
@@ -840,11 +844,18 @@
     .gate-card p { font-size: 13px; color: #475569; margin-bottom: 18px; }
     .gate-input {
       text-align: center;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
-      font-size: 15px !important;
+      font-size: 14.5px !important;
       padding: 12px 14px !important;
       margin-bottom: 12px;
+    }
+    .gate-input::placeholder {
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 500;
+      font-size: 13px;
+      color: #94a3b8;
     }
     .gate-error {
       color: #dc2626;
@@ -872,7 +883,7 @@
     <div class="gate-pill">SELLERPROFIT OS PRO • BUYER ACCESS</div>
     <h2 id="gateTitle">Enter Your Access Code</h2>
     <p>Unlock your private Profit, RTO, CSV Audit &amp; GST Suite. You only need to enter this once on your device.</p>
-    <input type="text" id="gateCodeInput" class="gate-input" placeholder="ENTER ACCESS CODE" autocomplete="off" />
+    <input type="text" id="gateCodeInput" class="gate-input" placeholder="Enter your access code (e.g. SP-XXXX-000)" autocomplete="off" />
     <div class="gate-error" id="gateError"></div>
     <button type="button" class="btn btn-primary btn-full" id="gateUnlockBtn">Unlock SellerProfit OS</button>
     <div class="gate-foot">
@@ -2868,23 +2879,39 @@ ORD-1040,"Stainless Steel Tiffin (3-Tier)",Cancelled,799,0`;
   }
   const VALID_ACCESS_HASHES = new Set(["318e9f2f", "73ef22c8"]);
 
+  function stripAccessKeyFromUrl() {
+    if (!window.history || !window.history.replaceState) return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("key") && !params.has("access")) return;
+    params.delete("key");
+    params.delete("access");
+    const cleanQuery = params.toString();
+    const cleanUrl = window.location.pathname + (cleanQuery ? "?" + cleanQuery : "") + window.location.hash;
+    window.history.replaceState(null, "", cleanUrl);
+  }
+
   function initAccessGate() {
     const gate = $("accessGate");
     if (!gate) return;
     // Offline ZIP buyers opening via file:// unlock automatically
     if (window.location.protocol === "file:") return;
+
+    let alreadyUnlocked = false;
     try {
-      if (localStorage.getItem(ACCESS_STORAGE_KEY) === "1") return;
+      alreadyUnlocked = localStorage.getItem(ACCESS_STORAGE_KEY) === "1";
     } catch {}
 
-    // Support 1-tap private unlock URL query param (?key=...)
+    // Support 1-tap private unlock URL query param (?key=...) and always strip it from the address bar
     const params = new URLSearchParams(window.location.search);
     const urlKey = params.get("key") || params.get("access") || "";
+    if (alreadyUnlocked) {
+      stripAccessKeyFromUrl();
+      return;
+    }
+
     if (urlKey && VALID_ACCESS_HASHES.has(hashAccessCode(urlKey))) {
       try { localStorage.setItem(ACCESS_STORAGE_KEY, "1"); } catch {}
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
+      stripAccessKeyFromUrl();
       return;
     }
 
@@ -2895,6 +2922,7 @@ ORD-1040,"Stainless Steel Tiffin (3-Tier)",Cancelled,799,0`;
       const entered = $("gateCodeInput").value;
       if (VALID_ACCESS_HASHES.has(hashAccessCode(entered))) {
         try { localStorage.setItem(ACCESS_STORAGE_KEY, "1"); } catch {}
+        stripAccessKeyFromUrl();
         gate.classList.remove("active");
         document.body.style.overflow = "";
         showToast("Unlocked! Welcome to SellerProfit OS Pro");
